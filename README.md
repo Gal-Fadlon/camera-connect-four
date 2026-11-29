@@ -1,22 +1,35 @@
-# Camera Connect Four
+# Playing Connect Four through a camera
 
-Play on a physical Connect Four board while a webcam reads the position and a computer opponent calls its next column. The only visual inputs are the blue board and its red and yellow discs. The application can also read a single photograph offline.
+A person drops a disc into a physical board. To play the next turn, the computer has to locate the board again, distinguish occupied holes from empty ones, recognize a new position and name a legal column. The camera faces the player, so its leftmost column is the player's rightmost. Getting that convention wrong produces perfectly plausible moves on the wrong side of the board.
 
-![From a webcam image of the physical board to a game matrix and spoken move](assets/system-overview.jpg)
+This Python and OpenCV prototype uses the board itself as a reference. Its blue frame supplies the geometry. The two disc colors identify the players. A still-image mode exposes the perception result independently of the game loop.
 
-## From pixels to a move
+![The eight discs read from the example photograph in player coordinates, followed by the frame vote and move policy](assets/architecture.svg)
 
-1. Threshold blue in HSV, clean the mask with erosion and dilation, and crop the largest blue region.
-2. Normalize the crop, identify the centers of the 42 openings and check the alignment of the six rows and seven columns. Map red and yellow disc centroids to their nearest openings.
-3. In camera mode, choose the most frequent complete matrix among five accepted frames. The strongest opponent looks for an immediate win, then blocks an immediate loss before choosing among legal columns.
+## How a photograph becomes a move
 
-Matrix columns follow the player's side of the physical board, which is mirrored relative to the camera. Yellow is 1, red is 2, and an empty opening is 0.
+1. **Find the playing surface.** Threshold blue in HSV, erode and dilate the mask, then take the bounding rectangle of its largest contour. Resize that rectangle and trim the border. This normalization assumes that the board is fairly upright.
+2. **Recover the grid from the openings.** Invert the blue mask and look for 42 hole contours. Group centroids into six rows by height, then sort each row from right to left in camera coordinates. Reject a frame if the points deviate too far from their row or column alignment.
+3. **Assign a piece to a cell.** A yellow band and two red hue bands produce candidate discs. Filter by area relative to the openings, then assign each accepted centroid to the nearest hole. The resulting matrix uses 0 for empty, 1 for yellow and 2 for red.
+4. **Commit to a turn.** Live mode takes the most frequent *whole matrix* among five accepted observations. The strongest opponent simulates a red drop in each legal column to look for a win, then a yellow drop to look for a threat. If neither exists it picks a legal column at random. The player places the computer's disc.
 
-## Results
+## Check the photograph against the output
 
-The included crop from the physical prototype decodes into **four yellow and four red discs**. The original live evaluation reported **over 99% move-detection accuracy** across changes in lighting and viewing angle. The report gives no trial count or labeled frame set for that figure. Severe tilt, occlusion or colors outside the fixed HSV ranges can prevent a frame from yielding a board.
+![Processing the supplied photograph with OpenCV, showing the blue-frame mask, 42 opening centers and the eight detected discs](assets/board-detection.png)
 
-![Three physical board setups used to examine illumination and camera angle](assets/viewpoints.jpg)
+The still-image command below returns these three occupied rows, shown from top to bottom in player coordinates. The three rows above them contain only zeros.
+
+```text
+2 1 0 0 0 0 0
+1 1 2 0 0 0 0
+1 2 2 0 0 0 0
+```
+
+The live prototype evaluation reported over 99% move-detection accuracy under changes in illumination and camera angle. The evaluation gives no trial count or frame labels, so the photograph above is the independently repeatable check. A steep camera angle can break the row-alignment test. A hand hiding an opening can keep a frame from entering the vote.
+
+![Three physical setups showing the lighting and viewpoint variation used in the demonstration](assets/viewpoints.jpg)
+
+The grid extraction and five-observation vote are in [main.py](src/main.py). The legal columns, simulated drops and four-in-a-row checks are in [game_logic.py](src/game_logic.py).
 
 ## Run
 
@@ -26,4 +39,4 @@ python src/main.py --image assets/board.png
 python src/main.py --camera 0 --level 3
 ```
 
-The first command after installation needs no camera. Camera mode opens an OpenCV window; press **q** to exit. For spoken moves, install the optional packages with `python -m pip install -r requirements-voice.txt` and add `--voice`. Speech synthesis sends move text to Google Text-to-Speech.
+The image command runs offline on the included photograph. Camera mode opens an OpenCV window. Press **q** to exit. For spoken moves, install the optional packages with `python -m pip install -r requirements-voice.txt` and add `--voice`. Speech synthesis sends move text to Google Text-to-Speech.
